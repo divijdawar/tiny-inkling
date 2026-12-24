@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tiny-inkling"
+version = "0.1.0"
+description = "High-performance Inkling-2-Mini inference serving framework in tinygrad"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "tinygrad",
+    "numpy>=1.26",
+    "safetensors>=0.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+tokenizer = [
+    "huggingface-hub>=0.25",
+    "tokenizers>=0.20",
+    "jinja2>=3.1",
+]
+
+[project.scripts]
+tiny-inkling = "tiny_inkling.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["tiny_inkling*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
