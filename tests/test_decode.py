@@ -9,7 +9,7 @@ from tiny_inkling.engine.decode import DecodeRunner
 from tiny_inkling.engine.engine import Engine, RequestStatus
 from tiny_inkling.engine.kv import KVArena
 from tiny_inkling.engine.kv_manager import KVManager
-from tests.test_model_parity import _populate_random_model
+from test_model_parity import _populate_random_model
 
 def _make_model(cfg: Inkling2TextConfig, *, seed: int = 31, router_margin: bool = False):
   model = _populate_random_model(cfg, quantized_experts=False, seed=seed)

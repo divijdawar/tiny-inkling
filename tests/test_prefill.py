@@ -10,7 +10,7 @@ from tiny_inkling.config import Inkling2TextConfig
 from tiny_inkling.engine.kv import KVArena, Snapshot
 from tiny_inkling.engine.planner import plan, plan_cut
 from tiny_inkling.engine.prefill import PrefillRunner
-from tests.test_model_parity import _populate_random_model
+from test_model_parity import _populate_random_model
 
 def _assert_snap_close(a: Snapshot, b: Snapshot, atol: float = 1e-4) -> None:
   assert a.pos == b.pos

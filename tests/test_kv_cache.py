@@ -7,7 +7,7 @@ from tinygrad import Tensor, UOp, dtypes
 from tiny_inkling.config import Inkling2TextConfig
 from tiny_inkling.engine.kv import KVArena
 from tiny_inkling.engine.kv_manager import BlockAllocator, KVManager, RadixTree, SnapshotStore
-from tests.test_model_parity import _populate_random_model
+from test_model_parity import _populate_random_model
 
 @pytest.mark.parametrize("kv_dtype,tol", [(dtypes.float32, 1e-5), (dtypes.bfloat16, 5e-2), (dtypes.fp8e4m3, 0.35)])
 def test_arena_swa_shared_cursor_and_full_scatter(kv_dtype, tol: float) -> None:
