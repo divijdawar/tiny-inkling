@@ -30,7 +30,7 @@ class DecodeRunner:
     if not self.buckets or self.buckets[0] < 1 or self.buckets[-1] > arena.max_slots:
       raise ValueError(f"invalid batch_buckets={self.buckets} for max_slots={arena.max_slots}")
     self._cur_var = UOp.variable("cur", 0, max(1, arena.swa_window - 1))
-    self._nb_var = UOp.variable("nb", 1, max(2, arena.max_blocks))
+    self._nb_var = UOp.variable("nb_m1", 0, max(1, arena.max_blocks - 1))
     self._graphs = {b: self._make_jit() for b in self.buckets}
 
   @property
@@ -43,10 +43,10 @@ class DecodeRunner:
 
   def _make_jit(self):
     @TinyJit
-    def decode_step(tokens: Tensor, cursor: UOp, n_blocks: UOp) -> Tensor:
+    def decode_step(tokens: Tensor, cursor: UOp, n_blocks_m1: UOp) -> Tensor:
       logits = self.model(
         tokens, cache=self.arena, staging=False, last_token_only=True,
-        cursor=cursor, n_blocks=n_blocks, advance=False,
+        cursor=cursor, n_blocks=n_blocks_m1 + 1, advance=False,
       )[:, 0, :]
       return (logits if self.return_logits else logits.argmax(axis=-1)).realize()
     return decode_step
@@ -57,7 +57,7 @@ class DecodeRunner:
     ids = list(slot_tokens) + [0] * (b - n)
     toks = Tensor([[t] for t in ids], dtype=dtypes.int32, device=self.arena.device).contiguous().realize()
     nb = max(1, math.ceil((self.arena.max_pos + 1) / self.arena.block_size))
-    out = self._graphs[b](toks, self._cur_var.bind(self.arena.cursor), self._nb_var.bind(nb))
+    out = self._graphs[b](toks, self._cur_var.bind(self.arena.cursor), self._nb_var.bind(nb - 1))
     self.arena.advance(1, staging=False)
     return out[:n]
 

@@ -46,7 +46,7 @@ def test_tinyjit_captured_chunks_match_uncaptured(kv_dtype) -> None:
 
   rng = np.random.default_rng(123)
   c_dim = int(a_jit.staging_conv[0][0].shape[1])
-  nb_var = UOp.variable("nb", 1, a_jit.bt_cols)
+  nb_var = UOp.variable("nb_m1", 0, a_jit.bt_cols - 1)
 
   @TinyJit
   def run_chunk(
@@ -63,7 +63,7 @@ def test_tinyjit_captured_chunks_match_uncaptured(kv_dtype) -> None:
     pids = a_jit.position_ids(1, q_cap, staging=True, pos=pos)
     c_out = a_jit.conv(0, 0, xc, staging=True, n_valid=nv)
     sk, sv, sd, sm = a_jit.swa(0, ks, vs, staging=True, cursor=cur, commit=True, pos=pos, n_valid=nv)
-    fk, fv, fd, fm = a_jit.full(0, kf, vf, staging=True, n_blocks=nb, pos=pos, n_valid=nv)
+    fk, fv, fd, fm = a_jit.full(0, kf, vf, staging=True, n_blocks=nb + 1, pos=pos, n_valid=nv)
     return pids.realize(), c_out.realize(), sk.realize(), sv.realize(), sd.realize(), sm.realize(), fk.contiguous().realize(), fv.contiguous().realize(), fd.contiguous().realize(), fm.contiguous().realize()
 
   # 6 chunks: covers initial fill, partial padded chunk, wrapping ring cursor, growing n_blocks, and full chunk
@@ -84,7 +84,7 @@ def test_tinyjit_captured_chunks_match_uncaptured(kv_dtype) -> None:
 
     jp, jc, jsk, jsv, jsd, jsm, jfk, jfv, jfd, jfm = run_chunk(
       Tensor(ks_np), Tensor(vs_np), Tensor(kf_np), Tensor(vf_np), Tensor(xc_np),
-      pos_t, cur_t, nv_t, nb_var.bind(nb_val),
+      pos_t, cur_t, nv_t, nb_var.bind(nb_val - 1),
     )
 
     rp = a_ref.position_ids(1, nv_val, staging=True)

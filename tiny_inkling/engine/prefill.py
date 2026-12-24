@@ -85,7 +85,7 @@ class PrefillRunner:
     self.carry_prev_blocks = Tensor.zeros(1, max_c, max(1, self.n_core - 1), h_dim, dtype=dtypes.float32, device=self.device).contiguous().realize()
     self.carry_prev_h = Tensor.zeros(1, max_c, h_dim, dtype=dtypes.float32, device=self.device).contiguous().realize()
 
-    self._nb_var = UOp.variable("nb", 1, max(2, arena.max_blocks))
+    self._nb_var = UOp.variable("nb_m1", 0, max(1, arena.max_blocks - 1))
     self._arange_tail = Tensor.arange(self.n_attn_tail, dtype=dtypes.int32).to(self.device).contiguous().realize()
     self._slice_graphs: dict[tuple[int, int], object] = {}
     self._final_graphs: dict[int, object] = {}
@@ -100,8 +100,8 @@ class PrefillRunner:
 
   def _make_slice_jit(self, chunk_size: int, slice_idx: int, *, is_final: bool):
     @TinyJit
-    def prefill_slice(tokens: Tensor, pos: Tensor, cursor: Tensor, n_valid: Tensor, block_table: Tensor, n_blocks: UOp):
-      return self._exec_slice(chunk_size, slice_idx, is_final, tokens, pos, cursor, n_valid, block_table, n_blocks)
+    def prefill_slice(tokens: Tensor, pos: Tensor, cursor: Tensor, n_valid: Tensor, block_table: Tensor, n_blocks_m1: UOp):
+      return self._exec_slice(chunk_size, slice_idx, is_final, tokens, pos, cursor, n_valid, block_table, n_blocks_m1 + 1)
     return prefill_slice
 
   def _slice_info(self, slice_idx: int) -> tuple[str, int, int]:
@@ -164,7 +164,7 @@ class PrefillRunner:
     cursor: Tensor,
     n_valid: Tensor,
     block_table: Tensor,
-    n_blocks: UOp,
+    n_blocks: int | UOp,
   ) -> Tensor:
     b, q_len, _ = q_h.shape
     q = (q_h @ attn.q_proj_weight.T).reshape(b, q_len, attn.num_heads, attn.head_dim)
@@ -193,7 +193,7 @@ class PrefillRunner:
     cursor: Tensor,
     n_valid: Tensor,
     block_table: Tensor,
-    n_blocks: UOp,
+    n_blocks: int | UOp,
   ) -> Tensor:
     in_dtype, block_res, mlp_msg = h.dtype, h, None
     if layer.is_sliding:
@@ -231,7 +231,7 @@ class PrefillRunner:
     h_final = self.model.model.norm(self.model.model.final_input(blocks1, h1)[0]).cast(in_dtype)
     return softcap((h_final @ self.model.lm_head_weight.T).cast(dtypes.float32), self.config.final_logit_softcapping).contiguous().realize()
 
-  def _run_last_skip(self, layer: Inkling2DecoderLayer, h: Tensor, blocks: Tensor, spec: LogicalLayerSpec, is_final: bool, pos: Tensor, n_valid: Tensor, block_table: Tensor, n_blocks: UOp) -> Tensor | None:
+  def _run_last_skip(self, layer: Inkling2DecoderLayer, h: Tensor, blocks: Tensor, spec: LogicalLayerSpec, is_final: bool, pos: Tensor, n_valid: Tensor, block_table: Tensor, n_blocks: int | UOp) -> Tensor | None:
     in_dtype, attn = h.dtype, layer.self_attn
     q_r, k_r, v_r = layer.attention_input(blocks, h)
     k_h, v_h = layer.k_input_layernorm(k_r).cast(in_dtype), layer.v_input_layernorm(v_r).cast(in_dtype)
@@ -273,7 +273,7 @@ class PrefillRunner:
     cursor: Tensor,
     n_valid: Tensor,
     block_table: Tensor,
-    n_blocks: UOp,
+    n_blocks: int | UOp,
     *,
     force_full_last: bool = False,
   ) -> Tensor | None:
@@ -374,10 +374,10 @@ class PrefillRunner:
   def run_slice(self, state: ChunkState, slice_idx: int | None = None) -> Tensor | None:
     if slice_idx is None: slice_idx = state.next_slice
     state.next_slice = slice_idx + 1
-    nb_uop = self._nb_var.bind(state.n_blocks)
+    nb_uop = self._nb_var.bind(state.n_blocks - 1)
     if slice_idx == self.num_slices - 1 and state.is_final:
       if self.skip_last_layer and state.n_valid < self.n_attn_tail:
-        return self._exec_slice(state.chunk_size, slice_idx, True, state.tokens_t, state.pos_t, state.cursor_t, state.n_valid_t, state.block_table, nb_uop, force_full_last=True)
+        return self._exec_slice(state.chunk_size, slice_idx, True, state.tokens_t, state.pos_t, state.cursor_t, state.n_valid_t, state.block_table, state.n_blocks, force_full_last=True)
       return self._final_graphs[state.chunk_size](state.tokens_t, state.pos_t, state.cursor_t, state.n_valid_t, state.block_table, nb_uop)
     return self._slice_graphs[(state.chunk_size, slice_idx)](state.tokens_t, state.pos_t, state.cursor_t, state.n_valid_t, state.block_table, nb_uop)
 

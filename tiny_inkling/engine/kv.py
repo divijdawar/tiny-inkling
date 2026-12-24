@@ -273,7 +273,7 @@ class KVArena:
         assert not isinstance(cur, Tensor)
         self._write_ring_inplace(ring_k, kq, cur, b)
         self._write_ring_inplace(ring_v, vq, cur, b)
-      return k_eff, v_eff, dist_self.reshape(1, 1, q_len, q_len), valid_self
+      return k_eff, v_eff, dist_self.reshape(1, 1, q_len, q_len).clone(self.device), valid_self.clone(self.device)
 
     old_age_0 = self._old_age_0(cur_t)
     dist_old = old_age_0.unsqueeze(0) + q_idx.unsqueeze(1)

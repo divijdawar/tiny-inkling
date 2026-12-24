@@ -63,7 +63,7 @@ class MXFP8ExpertWeight(ExpertWeightBank):
     return dequantize_mxfp8(self.weight, self.scale, dtype)
 
 def _fp32_to_fp8_u8(x: np.ndarray) -> np.ndarray:
-  return Tensor(np.ascontiguousarray(x, dtype=np.float32), device="CPU").cast(dtypes.fp8e4m3).bitcast(dtypes.uint8).numpy()
+  return Tensor(np.ascontiguousarray(x, dtype=np.float32)).cast(dtypes.fp8e4m3).contiguous().bitcast(dtypes.uint8).numpy()
 
 def quantize_to_nvfp4(w: np.ndarray, outer_scale_denominator: float = 6.0 * 448.0) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
   e, rows, cols = w.shape
@@ -74,7 +74,7 @@ def quantize_to_nvfp4(w: np.ndarray, outer_scale_denominator: float = 6.0 * 448.
   blocks = wf.reshape(e, rows, cols // 16, 16)
   raw_scale = np.clip(np.max(np.abs(blocks), axis=-1) / np.maximum(6.0 * factor[:, None, None], 1e-30), 0.0, 448.0)
   scale_u8 = _fp32_to_fp8_u8(raw_scale)
-  scale_q = Tensor(scale_u8, dtype=dtypes.uint8, device="CPU").bitcast(dtypes.fp8e4m3).cast(dtypes.float32).numpy()
+  scale_q = Tensor(scale_u8, dtype=dtypes.uint8).bitcast(dtypes.fp8e4m3).cast(dtypes.float32).numpy()
   scaled = blocks / np.maximum(scale_q * factor[:, None, None], 1e-30)[..., None]
   codes = np.argmin(np.abs(scaled[..., None] - _E2M1_NP), axis=-1).astype(np.uint8).reshape(e, rows, cols // 2, 2)
   return (codes[..., 0] & 0xF) | ((codes[..., 1] & 0xF) << 4), scale_u8, amax, denom
